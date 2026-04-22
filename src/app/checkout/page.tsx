@@ -19,12 +19,13 @@ export default function CheckoutPage() {
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
-    if (hydrated && items.length === 0) {
+    if (hydrated && items.length === 0 && !submitting && !leaving) {
       router.replace("/cart/");
     }
-  }, [hydrated, items.length, router]);
+  }, [hydrated, items.length, submitting, leaving, router]);
 
   const hasNick = items.some((i) => {
     const p = getProductById(i.productId);
@@ -56,6 +57,7 @@ export default function CheckoutPage() {
       if (!API_URL) {
         // Mock mode: simulate success
         const orderId = `MOCK-${Date.now().toString(36).toUpperCase()}`;
+        setLeaving(true);
         clear();
         router.push(`/success/?order=${orderId}&mock=1`);
         return;
@@ -70,11 +72,13 @@ export default function CheckoutPage() {
       const data: { confirmation_url?: string; mock?: boolean; order_id?: string } =
         await res.json();
       if (data.mock) {
+        setLeaving(true);
         clear();
         router.push(`/success/?order=${data.order_id ?? "unknown"}&mock=1`);
         return;
       }
       if (data.confirmation_url) {
+        setLeaving(true);
         clear();
         window.location.href = data.confirmation_url;
         return;
