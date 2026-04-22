@@ -1,36 +1,84 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🧱 PixelCraft — Minecraft skins & 2D merch store
 
-## Getting Started
+Статический Next.js-фронтенд + крошечный FastAPI-бэкенд для интеграции с ЮKassa.
+Каталог кастомных скинов Minecraft, стикеров, постеров, принтов и брелков.
+Двуязычный интерфейс (RU / EN), корзина в `localStorage`, чекаут с
+перенаправлением на ЮKassa (или мок-режимом, если ключи не настроены).
 
-First, run the development server:
+## Стек
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Frontend:** Next.js 16 (App Router, `output: "export"`), React 19, TypeScript, Tailwind v4
+- **Backend:** FastAPI + httpx (ЮKassa Payments API v3)
+- **Стиль:** пиксель-арт, Minecraft-эстетика
+- **Хостинг:** фронт → devinapps.com (статика), бэк → Fly.io
+
+## Структура
+
+```
+.
+├── src/
+│   ├── app/               # App Router pages (/, /skins, /merch, /product/[slug], /cart, /checkout, /success, /fail, /about)
+│   ├── components/        # Header, Footer, ProductCard, ProductGrid
+│   ├── contexts/          # LocaleContext (RU/EN), CartContext (localStorage)
+│   └── lib/               # types, catalog (12 товаров), i18n (переводы, плюрализация)
+├── public/products/       # Пиксель-арт SVG для каждого товара
+├── backend/
+│   └── app/main.py        # FastAPI: POST /api/payments/create, POST /api/payments/webhook
+└── next.config.ts         # static export + unoptimized images
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Быстрый старт
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Frontend
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+cp .env.example .env.local   # и задай NEXT_PUBLIC_API_URL при необходимости
+npm run dev
+# → http://localhost:3000
+```
 
-## Learn More
+Production build + static export:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run build
+# → out/
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Backend (ЮKassa)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -e .
+cp .env.example .env         # задай YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY
+uvicorn app.main:app --reload --port 8000
+```
 
-## Deploy on Vercel
+Если ключи пустые — бэкенд работает в **мок-режиме** и сразу возвращает
+`mock=true`, фронтенд переходит на `/success/` минуя реальную оплату.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Как устроена оплата
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Пользователь жмёт «Оплатить» на `/checkout/`.
+2. Фронт шлёт `POST {NEXT_PUBLIC_API_URL}/api/payments/create` с товарами,
+   суммой и контактами.
+3. Бэкенд проверяет сумму, делает `POST /v3/payments` в ЮKassa с
+   `Basic`-авторизацией и `Idempotence-Key = order_id`.
+4. В ответ прилетает `confirmation_url` → фронт редиректит пользователя.
+5. После оплаты ЮKassa дёргает `POST /api/payments/webhook` — сейчас просто
+   логируется, здесь можно отправлять email со скином и т. п.
+
+## Переключатель языка
+
+Флаг `RU/EN` в шапке. Сохраняется в `localStorage` (`pixelcraft-locale`).
+Все тексты — в `src/lib/i18n.ts`.
+
+## Деплой
+
+- **Frontend:** `npm run build` → содержимое `out/` на любой статик-хостинг
+  (devinapps.com, Netlify, Cloudflare Pages).
+- **Backend:** FastAPI на Fly.io (`fly launch` в `backend/`).
+
+Не забудь прописать `NEXT_PUBLIC_API_URL=https://<backend-host>` во фронте и
+`CORS_ORIGINS=https://<frontend-host>` в бэке.
